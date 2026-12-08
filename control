@@ -1,0 +1,8 @@
+Package: com.ffmenu.ffcheatmenu
+Name: FFCheatMenu
+Version: 1.0.0
+Architecture: iphoneos-arm64
+Description: Custom iOS menu tweak for Free Fire
+Maintainer: FFMenu
+Author: FFMenu
+Section: Tweaks
