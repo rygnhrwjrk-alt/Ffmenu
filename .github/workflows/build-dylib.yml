@@ -12,6 +12,7 @@ jobs:
 
       - name: Setup Theos, SDK & Toolchain
         run: |
+          set -e
           export THEOS=$HOME/theos
           git clone --recursive https://github.com/theos/theos.git "$THEOS"
 
@@ -20,14 +21,28 @@ jobs:
           cp -r /tmp/theos-sdks/*.sdk "$THEOS/sdks/"
 
           mkdir -p "$THEOS/toolchain" /tmp/toolchain
-          curl -fsSL https://github.com/theos/toolchain/releases/latest/download/linux-amd64.tar.xz -o /tmp/toolchain/tc.tar.xz
-          tar -xf /tmp/toolchain/tc.tar.xz -C "$THEOS/toolchain"
-          ls -la "$THEOS/toolchain"
+          ASSET_URL=$(curl -fsSL https://api.github.com/repos/theos/toolchain/releases/latest | grep -oE 'https://[^"]*(linux|x86_64)[^"]*\.(tar\.xz|tar\.gz|tar\.zst|tgz)' | head -n 1)
+          echo "Downloading toolchain from: $ASSET_URL"
+          curl -fL "$ASSET_URL" -o /tmp/toolchain/tc_archive
+
+          if [[ "$ASSET_URL" == *.zst ]]; then
+            sudo apt-get update && sudo apt-get install -y zstd
+            tar --zstd -xf /tmp/toolchain/tc_archive -C /tmp/toolchain
+          else
+            tar -xf /tmp/toolchain/tc_archive -C /tmp/toolchain
+          fi
+
+          find /tmp/toolchain -maxdepth 3 -name "clang" -o -name "ld" | head -n 10
+          TC_BIN_PARENT=$(dirname "$(find /tmp/toolchain -path "*/bin/clang" | head -n 1)")
+          TC_ROOT=$(dirname "$TC_BIN_PARENT")
+          mkdir -p "$THEOS/toolchain/linux/iphone"
+          cp -r "$TC_ROOT"/* "$THEOS/toolchain/linux/iphone/" 2>/dev/null || true
+          ls -la "$THEOS/toolchain/linux/iphone/bin" | head -n 20
 
       - name: Build Tweak (.dylib)
         env:
           THEOS: /home/runner/theos
-          PATH: /home/runner/theos/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          THEOS_MAKE_PATH: /home/runner/theos/makefiles
         run: |
           make package FINALPACKAGE=1
 
@@ -35,6 +50,7 @@ jobs:
         run: |
           mkdir -p out
           find . -name "FFCheatMenu.dylib" -exec cp {} out/ \;
+          ls -lh out/
 
       - name: Upload dylib artifact
         uses: actions/upload-artifact@v4
